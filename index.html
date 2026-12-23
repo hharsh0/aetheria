@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aetheria: Shattered Skies</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 12l12-6 12 6-12 6z' fill='%23f4a8c6'/%3E%3Cpath d='M4 12l12 6v11z' fill='%235b6f9c'/%3E%3Cpath d='M28 12l-12 6v11z' fill='%233b4a70'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div id="cross" aria-hidden="true"></div>
+  <div id="telemetry" hidden></div>
+  <div id="dialbox">
+    <svg id="dial" viewBox="-60 -60 120 120" role="group" aria-label="Celestial dial"></svg>
+    <div id="phase"><b></b><span></span></div>
+    <div id="stones" title="Waystones awakened"><svg viewBox="0 0 92 22" aria-hidden="true"></svg><span>0/7</span></div>
+  </div>
+  <div id="place" aria-live="polite"></div>
+  <div id="note" aria-live="polite"></div>
+  <div id="prompt" hidden><kbd>E</kbd><span></span></div>
+  <div id="modes" role="group" aria-label="Architect modes"></div>
+  <div id="barwrap"><div id="blockname"></div><div id="bar" role="group" aria-label="Hotbar"></div></div>
+</div>
+
+<div id="photo" hidden><span><b>Photo mode</b></span><span><kbd>WASD</kbd> drift</span><span><kbd>Scroll</kbd> lens <i id="lens">72°</i></span><span><kbd>1</kbd>–<kbd>5</kbd> phase</span><span><kbd>Click</kbd> save picture</span><span><kbd>F</kbd> leave</span></div>
+
+<section id="title">
+  <div class="word"><h1>Aetheria</h1><p>Shattered Skies</p></div>
+  <div class="start">
+    <div id="load"><i></i></div><p id="loadtext">Raising the islands</p>
+    <div class="go" hidden><button id="play" class="main">Enter the sky</button><button id="cont" hidden>Continue saved world</button>
+      <label class="seed">World seed <input id="seed0" maxlength="32" spellcheck="false" autocomplete="off"></label></div>
+  </div>
+</section>
+
+<section id="palette" class="panel" hidden aria-label="Block and tool palette">
+  <header><nav role="tablist"></nav><p id="palname"></p></header>
+  <div id="grid"></div>
+  <footer><div id="toolgrid"></div></footer>
+</section>
+
+<section id="menu" class="panel" hidden aria-label="Pause menu">
+  <div class="col">
+    <h2>Paused</h2>
+    <button id="resume" class="main">Resume</button>
+    <button id="save">Save world</button>
+    <button id="loadb">Load saved world</button>
+    <form id="newworld"><label for="seed1">World seed</label><div class="row"><input id="seed1" maxlength="32" spellcheck="false" autocomplete="off"><button>Create world</button></div></form>
+    <p id="menunote" role="status"></p>
+  </div>
+  <div class="col">
+    <h3>Graphics</h3>
+    <div id="quality" class="seg" role="radiogroup" aria-label="Quality preset"></div>
+    <label>Render distance <output></output><input type="range" id="s-dist" min="4" max="14" step="1"></label>
+    <label>Field of view <output></output><input type="range" id="s-fov" min="55" max="100" step="1"></label>
+    <label class="chk"><input type="checkbox" id="s-dyn"> Adapt resolution to hold 60 FPS</label>
+    <label class="chk"><input type="checkbox" id="s-tel"> Show frame rate and draw calls</label>
+    <h3>Sound and feel</h3>
+    <label>Master volume <output></output><input type="range" id="s-master" min="0" max="100"></label>
+    <label>Music <output></output><input type="range" id="s-music" min="0" max="100"></label>
+    <label>Effects <output></output><input type="range" id="s-sfx" min="0" max="100"></label>
+    <label>Look sensitivity <output></output><input type="range" id="s-sens" min="20" max="250"></label>
+    <label class="chk"><input type="checkbox" id="s-auto"> Celestial phases change over time</label>
+  </div>
+  <div class="col keys">
+    <h3>Controls</h3>
+    <dl>
+      <dt><kbd>WASD</kbd></dt><dd>Move</dd><dt><kbd>Shift</kbd></dt><dd>Sprint</dd><dt><kbd>Space</kbd></dt><dd>Jump, hold in the air to glide</dd><dt><kbd>Space</kbd> twice</dt><dd>Toggle flight, <kbd>C</kbd> descends</dd>
+      <dt>Left / right click</dt><dd>Break / place</dd><dt>Middle click</dt><dd>Pick block</dd><dt><kbd>Scroll</kbd> <kbd>Q</kbd> <kbd>E</kbd></dt><dd>Hotbar</dd><dt><kbd>E</kbd></dt><dd>Interact when prompted</dd><dt><kbd>B</kbd></dt><dd>Next architect mode</dd><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Brush size or stamp</dd>
+      <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Celestial phase</dd><dt><kbd>Tab</kbd></dt><dd>Blocks and tools</dd><dt><kbd>F</kbd></dt><dd>Photo mode</dd><dt><kbd>M</kbd></dt><dd>Mute</dd>
+    </dl>
+  </div>
+</section>
+<div id="fatal" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
