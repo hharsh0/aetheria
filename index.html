@@ -18,7 +18,11 @@
     <div id="stones" title="Waystones awakened"><svg viewBox="0 0 92 22" aria-hidden="true"></svg><span>0/7</span></div>
   </div>
   <div id="place" aria-live="polite"></div>
+  <div id="big" aria-live="polite"><b></b><span></span></div>
+  <div id="guide" hidden><b></b><p><kbd></kbd><span></span></p><i></i><small><kbd>H</kbd> <span></span></small></div>
   <div id="note" aria-live="polite"></div>
+  <div id="escape"><kbd>Esc</kbd> mouse and menu</div>
+  <button id="grab" hidden>Click to continue</button>
   <div id="prompt" hidden><kbd>E</kbd><span></span></div>
   <div id="modes" role="group" aria-label="Architect modes"></div>
   <div id="barwrap"><div id="blockname"></div><div id="bar" role="group" aria-label="Hotbar"></div></div>
@@ -30,9 +34,22 @@
   <div class="word"><h1>Aetheria</h1><p>Shattered Skies</p></div>
   <div class="start">
     <div id="load"><i></i></div><p id="loadtext">Raising the islands</p>
-    <div class="go" hidden><button id="play" class="main">Enter the sky</button><button id="cont" hidden>Continue saved world</button>
-      <label class="seed">World seed <input id="seed0" maxlength="32" spellcheck="false" autocomplete="off"></label></div>
+    <div class="go" hidden>
+      <button id="cont" class="main" hidden></button>
+      <button id="play"><b>Begin the journey</b><small>The islands are losing their colour. Bring them back.</small></button>
+      <button id="free"><b>Create freely</b><small>Every block, tool and sky, from the start.</small></button>
+      <div class="links"><button id="worlds" aria-expanded="false" aria-controls="worldlist">Your worlds</button><button id="openfile">Open a world file</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+      <label class="seed">World seed <input id="seed0" maxlength="32" spellcheck="false" autocomplete="off"></label>
+      <p id="titlenote" role="status"></p>
+    </div>
   </div>
+  <div id="worldlist" class="panel" hidden aria-label="Your worlds"></div>
+</section>
+<div id="curtain" hidden><p>Raising the islands</p></div>
+
+<section id="journal" class="panel" hidden aria-label="Star chart">
+  <header><h2>Star chart</h2><button id="closechart">Close</button></header>
+  <div class="chart"><svg id="chart" viewBox="0 0 720 440" role="group" aria-label="Seven constellations, one for each island"></svg><div id="isle"></div></div>
 </section>
 
 <section id="palette" class="panel" hidden aria-label="Block and tool palette">
@@ -45,9 +62,10 @@
   <div class="col">
     <h2>Paused</h2>
     <button id="resume" class="main">Resume</button>
-    <button id="save">Save world</button>
-    <button id="loadb">Load saved world</button>
-    <form id="newworld"><label for="seed1">World seed</label><div class="row"><input id="seed1" maxlength="32" spellcheck="false" autocomplete="off"><button>Create world</button></div></form>
+    <label for="wname">World name</label><input id="wname" maxlength="40" spellcheck="false" autocomplete="off">
+    <button id="save">Save now</button>
+    <button id="export">Save to a file</button>
+    <button id="leave">Save and return to title</button>
     <p id="menunote" role="status"></p>
   </div>
   <div class="col">
@@ -57,19 +75,30 @@
     <label>Field of view <output></output><input type="range" id="s-fov" min="55" max="100" step="1"></label>
     <label class="chk"><input type="checkbox" id="s-dyn"> Adapt resolution to hold 60 FPS</label>
     <label class="chk"><input type="checkbox" id="s-tel"> Show frame rate and draw calls</label>
-    <h3>Sound and feel</h3>
+    <h3>Sound</h3>
     <label>Master volume <output></output><input type="range" id="s-master" min="0" max="100"></label>
     <label>Music <output></output><input type="range" id="s-music" min="0" max="100"></label>
     <label>Effects <output></output><input type="range" id="s-sfx" min="0" max="100"></label>
+  </div>
+  <div class="col">
+    <h3>Mouse</h3>
+    <div id="mouse" class="seg one" role="radiogroup" aria-label="Mouse style"><button type="button" role="radio" data-v="lock">Mouse turns the view<small>Esc gives it back</small></button><button type="button" role="radio" data-v="free">Cursor always visible<small>Hold right and drag to look</small></button></div>
     <label>Look sensitivity <output></output><input type="range" id="s-sens" min="20" max="250"></label>
-    <label class="chk"><input type="checkbox" id="s-auto"> Celestial phases change over time</label>
+    <h3>Comfort</h3>
+    <label>Camera shake <output></output><input type="range" id="s-shake" min="0" max="100"></label>
+    <label class="chk"><input type="checkbox" id="s-calm"> Reduce motion</label>
+    <label class="chk"><input type="checkbox" id="s-big"> Larger text</label>
+    <label class="chk"><input type="checkbox" id="s-contrast"> High-contrast messages</label>
+    <label class="chk"><input type="checkbox" id="s-sprintTog"> Sprint stays on after one press</label>
+    <label class="chk"><input type="checkbox" id="s-gentle"> Gentler challenges</label>
+    <label class="chk"><input type="checkbox" id="s-auto"> Skies change over time</label>
   </div>
   <div class="col keys">
     <h3>Controls</h3>
     <dl>
-      <dt><kbd>WASD</kbd></dt><dd>Move</dd><dt><kbd>Shift</kbd></dt><dd>Sprint</dd><dt><kbd>Space</kbd></dt><dd>Jump, hold in the air to glide</dd><dt><kbd>Space</kbd> twice</dt><dd>Toggle flight, <kbd>C</kbd> descends</dd>
-      <dt>Left / right click</dt><dd>Break / place</dd><dt>Middle click</dt><dd>Pick block</dd><dt><kbd>Scroll</kbd> <kbd>Q</kbd> <kbd>E</kbd></dt><dd>Hotbar</dd><dt><kbd>E</kbd></dt><dd>Interact when prompted</dd><dt><kbd>B</kbd></dt><dd>Next architect mode</dd><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Brush size or stamp</dd>
-      <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Celestial phase</dd><dt><kbd>Tab</kbd></dt><dd>Blocks and tools</dd><dt><kbd>F</kbd></dt><dd>Photo mode</dd><dt><kbd>M</kbd></dt><dd>Mute</dd>
+      <dt><kbd>WASD</kbd></dt><dd>Move</dd><dt><kbd>Shift</kbd></dt><dd>Sprint</dd><dt><kbd>Space</kbd></dt><dd>Jump, hold in the air to glide</dd><dt class="fly"><kbd>Space</kbd> twice</dt><dd class="fly">Flight, <kbd>C</kbd> descends</dd>
+      <dt>Left / right click</dt><dd>Break / place</dd><dt>Middle click</dt><dd>Pick block</dd><dt><kbd>Scroll</kbd> <kbd>Q</kbd></dt><dd>Hotbar</dd><dt><kbd>E</kbd></dt><dd>Interact</dd><dt><kbd>Tab</kbd></dt><dd>Blocks and tools</dd><dt><kbd>B</kbd></dt><dd>Next tool</dd><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Brush size or stamp</dd>
+      <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Change the sky</dd><dt class="jr"><kbd>V</kbd></dt><dd class="jr">Petals show the way</dd><dt class="jr"><kbd>H</kbd></dt><dd class="jr">Hint</dd><dt class="jr"><kbd>R</kbd></dt><dd class="jr">Restart a puzzle</dd><dt class="jr"><kbd>J</kbd></dt><dd class="jr">Star chart</dd><dt><kbd>F</kbd></dt><dd>Photo mode</dd><dt><kbd>M</kbd></dt><dd>Mute</dd>
     </dl>
   </div>
 </section>

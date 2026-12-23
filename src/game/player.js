@@ -7,11 +7,13 @@ const clamp = THREE.MathUtils.clamp;
 
 export class Player {
   constructor(world) {
-    this.world = world; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.eye = new THREE.Vector3(); this.dir = new THREE.Vector3(0, 0, -1);
+    this.world = world; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.eye = new THREE.Vector3(); this.dir = new THREE.Vector3(0, 0, -1); this.aim = new THREE.Vector3(0, 0, -1); // aim: where tools point (differs from dir with a visible cursor)
     this.yaw = 0; this.pitch = 0; this.ground = false; this.fly = false; this.glide = false; this.swim = false; this.under = false; this.sprint = false;
     this.stepOff = 0; this.bob = 0; this.bobAmt = 0; this.dist = 0; this.shake = 0; this.air = 0; this.roll = 0;
     this.safe = new THREE.Vector3(); this.rescue = 0; this.from = new THREE.Vector3(); this.frozen = false;
     this.gravity = 1; this.glidePower = 1; this.perk = { sprint: 1, glide: 1, fly: 1, reach: 6 };
+    this.canGlide = true; this.flaps = 0; this.maxFlaps = 0; // wind feathers
+    this.calm = false; // reduced motion: no head bob or roll
     this.lastCell = 0; this.on = {}; // events: step, land, jump, geyser, bounce, chime, portal, splash, rescue
   }
   emit(n, a) { const f = this.on[n]; if (f) f(a); }
@@ -42,7 +44,7 @@ export class Player {
     return false;
   }
 
-  teleport(x, y, z) { this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.safe.set(x, y, z); this.stepOff = 0; }
+  teleport(x, y, z) { this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.safe.set(x, y, z); this.stepOff = 0; this.ground = this.glide = false; this.air = 0; }
 
   update(dt, inp) {
     const p = this.pos, v = this.vel, w = this.world;
@@ -67,7 +69,7 @@ export class Player {
       if (inp.jump && !this.under && this.touchingWall()) v.y = 7.6; // climb out at the bank
     } else {
       const base = (this.sprint ? 8.6 * this.perk.sprint : 5.1), acc = this.ground ? 14 : 3.4, k = 1 - Math.exp(-dt * acc);
-      this.glide = !this.ground && inp.jump && v.y < 1.5 && this.air > 0.22;
+      this.glide = !this.ground && this.canGlide && inp.jump && v.y < 1.5 && this.air > 0.22;
       if (this.glide) { // astral glide: pitch trades height for speed
         const e = this.glidePower * this.perk.glide, dive = clamp(-this.dir.y, -0.5, 0.9), sp = (11 + dive * 17) * (0.8 + 0.2 * e), kg = 1 - Math.exp(-dt * 1.6);
         v.x += ((fx * 0.75 + mx * 0.45) * sp - v.x) * kg; v.z += ((fz * 0.75 + mz * 0.45) * sp - v.z) * kg;
@@ -80,7 +82,8 @@ export class Player {
       if (fluid === 2) { v.y = 13; this.emit('scorch'); } // magma tosses you clear
     }
 
-    inp.buf = Math.max(0, inp.buf - dt); // short taps still count if they land within 120 ms of the ground
+    if (inp.flap && !this.ground && !this.fly && !this.swim && this.air > .16 && v.y < 5 && this.flaps < this.maxFlaps) { this.flaps++; v.y = 9.2; this.emit('flap'); } // never stacks on a launch
+    inp.flap = false; inp.buf = Math.max(0, inp.buf - dt); // short taps still count if they land within 120 ms of the ground
     const vy = v.y, wasGround = this.ground;
     if (this.moveAxis('x', v.x * dt)) v.x = 0;
     if (this.moveAxis('z', v.z * dt)) v.z = 0;
@@ -89,7 +92,7 @@ export class Player {
     else if (wasGround && vy <= 0 && !this.fly && !this.swim && !this.blocked(p.x, p.y - 1.02, p.z) === false && this.blocked(p.x, p.y - 1.02, p.z)) { // hug stairs going down
       const y = Math.floor(p.y - 1.02) + 1 + EPS; if (p.y - y < 1.05 && !this.blocked(p.x, y, p.z)) { this.stepOff -= p.y - y; p.y = y; this.ground = true; v.y = 0; }
     }
-    this.air = this.ground ? 0 : this.air + dt;
+    this.air = this.ground ? 0 : this.air + dt; if (this.ground || this.swim) this.flaps = 0;
     if (this.ground && !wasGround && vy < -6) this.emit('land', -vy);
     if (this.ground) this.contact(vy);
 
@@ -120,10 +123,10 @@ export class Player {
   finish(dt, ml = 0) {
     const v = this.vel, hs = Math.hypot(v.x, v.z);
     this.stepOff *= Math.exp(-dt * 13); if (Math.abs(this.stepOff) < 0.002) this.stepOff = 0;
-    const walk = this.ground && ml > 0.1 && hs > 1 ? 1 : 0; this.bobAmt += (walk - this.bobAmt) * (1 - Math.exp(-dt * 9));
+    const walk = this.ground && ml > 0.1 && hs > 1 ? 1 : 0; this.bobAmt += ((this.calm ? 0 : walk) - this.bobAmt) * (1 - Math.exp(-dt * 9));
     if (walk) { this.bob += hs * dt * 1.35; this.dist += hs * dt; const st = this.sprint ? 2.9 : 2.2; if (this.dist > st) { this.dist -= st; this.emit('step'); } }
     this.shake *= Math.exp(-dt * 5);
-    const side = v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw), tr = this.glide || this.fly ? clamp(-side * 0.012, -0.2, 0.2) : 0; this.roll += (tr - this.roll) * (1 - Math.exp(-dt * 4));
+    const side = v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw), tr = !this.calm && (this.glide || this.fly) ? clamp(-side * 0.012, -0.2, 0.2) : 0; this.roll += (tr - this.roll) * (1 - Math.exp(-dt * 4));
     this.eye.set(this.pos.x, this.pos.y + EYE - this.stepOff + Math.abs(Math.sin(this.bob)) * 0.055 * this.bobAmt, this.pos.z);
   }
 }

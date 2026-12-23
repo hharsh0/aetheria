@@ -3,6 +3,8 @@ import * as THREE from 'three';
 
 const c3 = () => ({ value: new THREE.Color() });
 export const U = {
+  // Journey colour: islands (x, z, radius, healed front), a small healed pocket, and the fade (origin x, z, front, life at the camera)
+  uIsle: { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uPocket: { value: new THREE.Vector4() }, uFade: { value: new THREE.Vector4() }, uWave: { value: new THREE.Vector4() },
   tAlb: { value: null }, tMat: { value: null }, tNoise: { value: null }, tShadow: { value: null },
   uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunCol: c3(), uZen: c3(), uHor: c3(), uAbyss: c3(), uGlow: c3(), uAmb: c3(), uGround: c3(), uCloudLit: c3(), uCloudDark: c3(), uWaterCol: c3(), uTint: c3(),
@@ -154,7 +156,7 @@ void main() {
   float pulse = (fl & 8) != 0 ? uBio * (0.86 + 0.14 * sin(uTime * 1.7 + dot(vW, vec3(0.21, 0.13, 0.17)))) : 1.0;
   col += alb * mt.a * 1.45 * pulse;
   vec4 fg = fogAt(vW);
-  gl_FragColor = vec4(mix(col, fg.rgb, fg.a), 1.0);
+  gl_FragColor = vec4(mix(col, fg.rgb, fg.a), 1.0 - 0.6 * mt.a * (1.0 - fg.a));
 }`;
 
 const waterVS = /* glsl */`${HEAD}${NORMALS}
@@ -295,7 +297,12 @@ void main() {
   vec3 col = alb * L + alb * vI.z * (0.4 + 0.6 * uBio);
   col += uGlow * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.12;
   vec4 fg = fogAt(vW);
-  gl_FragColor = vec4(mix(col, fg.rgb, fg.a), 1.0);
+#ifdef KEEP
+  float al = fg.a;
+#else
+  float al = 1.0;
+#endif
+  gl_FragColor = vec4(mix(col, fg.rgb, fg.a), al);
 }`;
 
 export function makeMaterials() {
@@ -308,7 +315,7 @@ export function makeMaterials() {
     vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }', side: THREE.DoubleSide,
   });
-  const vox = (flap = 0, lag = 0, vcol = false) => sm({ vertexShader: voxVS, fragmentShader: voxFS, defines: { FLAPSPD: flap.toFixed(3), FLAPLAG: lag.toFixed(3), ...(vcol ? { VCOL: 1 } : {}) }, vertexColors: vcol, side: vcol ? THREE.DoubleSide : THREE.FrontSide });
+  const vox = (flap = 0, lag = 0, vcol = false, keep = false) => sm({ vertexShader: voxVS, fragmentShader: voxFS, defines: { FLAPSPD: flap.toFixed(3), FLAPLAG: lag.toFixed(3), ...(vcol ? { VCOL: 1 } : {}), ...(keep ? { KEEP: 1 } : {}) }, vertexColors: vcol, side: vcol ? THREE.DoubleSide : THREE.FrontSide });
   return { opaque, lod, water, flora, depth, vox };
 }
 

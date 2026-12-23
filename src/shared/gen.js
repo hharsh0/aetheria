@@ -3,6 +3,7 @@
 import { B, CH, CW, KIND, K_AIR, K_PLANT, cidx } from './blocks.js';
 import { Noise, hash3, mulberry } from './noise.js';
 import * as Bd from './builders.js';
+import * as Sites from './sites.js';
 
 const TAU = Math.PI * 2;
 export const SANCTUARY = 0, SAKURA = 1, SUNSTONE = 2, CRYSTAL = 3, OVERGROWTH = 4, FORGE = 5, FROST = 6;
@@ -44,9 +45,12 @@ class LodStamp { // counts voxels per coarse cell so thin features do not bloat
   soft(x, y, z, id) { this.set(x, y, z, id); }
 }
 
+export const GEN_VERSION = 2; // 1: first release. 2: the entrance gate frames the view instead of blocking it
+
 export class WorldGen {
-  constructor(seed) {
-    this.seed = seed >>> 0;
+  static VERSION = GEN_VERSION;
+  constructor(seed, { v = GEN_VERSION, journey = false } = {}) {
+    this.seed = seed >>> 0; this.v = v; this.journey = journey;
     this.N = new Noise(this.seed); this.M = new Noise(this.seed ^ 0x5bd1e995);
     this.cells = new Map(); this.islets = new Map();
     this.top = 0; this.bot = 0; this.wat = 0; this.d = 0; this.rim = 0; this.lava = 0;
@@ -99,21 +103,23 @@ export class WorldGen {
       put(0, -31 - 18, 24, (st) => Bd.aqueduct(st, 0, base + 9, -32, 1, -1, 34, 13));
       for (const [x, z, d] of [[-13, 33, 1], [13, 33, 1]]) { pad(x, z, 4, base); put(x, z, 7, (st) => Bd.statue(st, x, base + 1, z, 3 + x, d)); }
       this.addWaystone(I, 25, -25, put, pad); this.addPortal(I, -26, 25, put, pad, 0);
-      put(6, 58, 26, (st) => Bd.skyBridge(st, 2, base, 37, 10, 63, 78));
+      put(6, 58, 26, this.journey ? Sites.brokenBridge : (st) => Bd.skyBridge(st, 2, base, 37, 10, 63, 78));
+      if (this.journey) Sites.furnishSanctuary(put);
       return;
     }
     if (I.id === 2) {
       // Hand-composed vista: terrace, giant sakura left, falls and pond right, torii path to the bridge
-      pad(8, 84, 13, 64); pad(-17, 91, 9, 65); pad(12, 108, 8, 74);
+      pad(8, 84, 13, 64); pad(-17, 91, 9, 65); pad(12, 108, 8, 74); if (this.v > 1) pad(12, 105, 11, 74);
       I.pond = { x: 34, z: 80, r: 9, y: 63 };
       I.streams.push({ x: 34, z: 80, ux: 0.34, uz: -0.94, w: 2.2, y: 63 });
       put(-17, 91, 26, (st) => Bd.sakuraTree(st, -17, 66, 91, 4242, 1.05));
-      put(9, 87, 9, (st) => Bd.torii(st, 9, 65, 86, 0, 4, 7));
-      put(9, 74, 9, (st) => Bd.torii(st, 9, 65, 74, 0, 3, 7));
-      for (const [x, z] of [[4, 93], [14, 93], [4, 80], [14, 80]]) put(x, z, 2, (st) => Bd.stoneLantern(st, x, T(x, z) + 1, z));
+      if (this.v < 2) { put(9, 87, 9, (st) => Bd.torii(st, 9, 65, 86, 0, 4, 7)); put(9, 74, 9, (st) => Bd.torii(st, 9, 65, 74, 0, 3, 7)); } else put(12, 100, 9, (st) => Bd.torii(st, 12, 75, 100, 0, 9, 13));
+      for (const [x, z] of this.v < 2 ? [[4, 93], [14, 93], [4, 80], [14, 80]] : [[4, 88], [20, 88]]) put(x, z, 2, (st) => Bd.stoneLantern(st, x, T(x, z) + 1, z));
       pad(-22, 134, 7, 66); put(-22, 134, 9, (st) => Bd.ruinedTower(st, -22, 67, 134, 3, 5, 19));
       this.addWaystone(I, 36, 142, put, pad); this.addPortal(I, -18, 108, put, pad, 1);
-      for (const [x, z, k] of [[36, 124, 1], [2, 146, 2], [-28, 114, 3]]) put(x, z, 14, (st) => Bd.sakuraTree(st, x, T(x, z) + 1, z, 77 + k, 0.62));
+      if (this.v > 1) put(12, 93, 9, (st) => Sites.stairs(st));
+      if (this.journey) Sites.furnishSakura(put, pad);
+      for (const [x, z, k] of [[36, 124, 1], [2, 146, 2], [-28, 114, 3]]) if (!(this.journey && k === 2)) put(x, z, 14, (st) => Bd.sakuraTree(st, x, T(x, z) + 1, z, 77 + k, 0.62));
       put(44, 122, 9, (st) => Bd.mossyArch(st, 44, T(44, 122) + 1, 122, 9, 1));
       return;
     }
@@ -127,7 +133,7 @@ export class WorldGen {
           const [px, pz] = polar(a0, 0.3); I.pond = { x: px, z: pz, r: 8 + r() * 4, y: base + 1 };
           I.streams.push({ x: px, z: pz, ux: Math.cos(a0), uz: Math.sin(a0), w: 2, y: base + 1 });
           const [gx, gz] = polar(a0 + 2.4, 0.4), gy = pad(gx, gz, 9, base + 3), sd = seedOf(); put(gx, gz, 24, (st) => Bd.sakuraTree(st, gx, gy + 1, gz, sd, 0.95));
-          const [tx, tz] = polar(a0 + 4, 0.45), ty = pad(tx, tz, 6, base + 2); put(tx, tz, 9, (st) => Bd.torii(st, tx, ty + 1, tz, r() < 0.5 ? 1 : 0));
+          const [tx, tz] = polar(a0 + 4, 0.45), ty = pad(tx, tz, 6, base + 2), ax = r() < 0.5 ? 1 : 0; put(tx, tz, 9, (st) => Bd.torii(st, tx, ty + 1, tz, ax));
         } else { const sd = seedOf(); put(I.x | 0, I.z | 0, 13, (st) => Bd.sakuraTree(st, I.x | 0, T(I.x | 0, I.z | 0) + 1, I.z | 0, sd, 0.55)); }
         break;
       }
@@ -140,7 +146,7 @@ export class WorldGen {
       case CRYSTAL: {
         const n = big ? 7 : 2;
         for (let k = 0; k < n; k++) { const [x, z] = polar(a0 + k * 2.4, big ? 0.15 + 0.6 * (k / n) : 0.3 * k), sd = seedOf(), s = big ? (k < 2 ? 2.1 : 1 + r() * 0.5) : 0.9; put(x, z, Math.ceil(17 * s), (st) => Bd.crystalCluster(st, x, T(x, z) + 1, z, sd, s, k % 2 ? B.AMETHYST : B.CYAN_CRYSTAL)); }
-        if (big) { const [x, z] = polar(a0 + 1, 0.2); put(x, z, 13, (st) => Bd.runeRing(st, x, Math.min(108, base + 38), z, 10, r() < 0.5 ? 1 : 0)); }
+        if (big) { const [x, z] = polar(a0 + 1, 0.2), ax = r() < 0.5 ? 1 : 0; put(x, z, 13, (st) => Bd.runeRing(st, x, Math.min(108, base + 38), z, 10, ax)); }
         break;
       }
       case OVERGROWTH: {
@@ -358,7 +364,7 @@ export class WorldGen {
       if (!this.col(I, x, z) || this.wat || this.lava || this.rim || this.d > 0.86) continue;
       let blocked = false;
       for (let q = 0; q < I.pads.length; q += 4) if (Math.hypot(x - I.pads[q], z - I.pads[q + 1]) < I.pads[q + 2] + 3) blocked = true;
-      if (blocked || (I.id === 2 && x > -8 && x < 40 && z < 118)) continue; // vista sightline
+      if (blocked || (I.id === 2 && ((x > -8 && x < 40 && z < 118) || (this.journey && Sites.treeFree(x, z))))) continue; // vista sightline
       const s = 0.42 + p * 0.5;
       switch (I.biome) {
         case SAKURA: if (p < 0.34) Bd.sakuraTree(st, x, y + 1, z, sd, 0.42 + p * 0.35); else if (p < 0.42) Bd.oakTree(st, x, y + 1, z, sd, 0.6); break;

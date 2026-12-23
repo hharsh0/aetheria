@@ -36,7 +36,7 @@ export class PhaseController {
   constructor(U) {
     this.U = U; this.vecs = PHASES.map((p) => pack(p.p));
     this.cur = this.vecs[0].slice(); this.from = this.cur.slice();
-    this.index = 0; this.t = 1; this.fade = 1; this.clock = 0; this.length = 150; this.auto = true; this.onChange = null;
+    this.index = 0; this.t = 1; this.fade = 1; this.clock = 0; this.length = 150; this.auto = true; this.onChange = null; this.allowed = null; // Set of skies the cycle may visit
     this.sunDir = new THREE.Vector3(); this.v = {};
     this.apply();
   }
@@ -47,7 +47,7 @@ export class PhaseController {
   }
   get(k) { return this.cur[OFF[k]]; }
   update(dt) {
-    if (this.auto) { this.clock += dt; if (this.clock > this.length) this.set((this.index + 1) % 5, 11); }
+    if (this.auto) { this.clock += dt; if (this.clock > this.length) { let n = this.index; for (let k = 0; k < 5; k++) { n = (n + 1) % 5; if (!this.allowed || this.allowed.has(n)) break; } if (n === this.index) this.clock = 0; else this.set(n, 11); } }
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.fade);
       const k = this.t * this.t * (3 - 2 * this.t), a = this.from, b = this.vecs[this.index], c = this.cur;

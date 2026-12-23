@@ -15,7 +15,7 @@ class Chunk {
 }
 
 export class World {
-  constructor(seed, arenas) {
+  constructor(seed, arenas, opts) {
     this.arenas = arenas; this.sorted = []; // chunks near -> far
     this.lodList = [];
     this.chunks = new Map(); this.lods = new Map(); this.edits = new Map();
@@ -33,16 +33,17 @@ export class World {
       this.pool.push(w);
     }
     this.buildSpiral(24);
-    this.reset(seed);
+    this.reset(seed, opts);
   }
 
-  reset(seed) {
-    this.epoch++; this.seed = seed;
+  /** opts: { v: generator version, journey: include story sites } */
+  reset(seed, opts = {}) {
+    this.epoch++; this.seed = seed; this.guard = null;
     for (const c of this.chunks.values()) this.drop(c);
     for (const t of this.lods.values()) this.dropLod(t);
     this.chunks.clear(); this.lods.clear(); this.edits.clear(); this.results.length = 0;
-    this.gen = new WorldGen(seed);
-    for (const w of this.pool) w.postMessage({ type: 'init', seed });
+    this.gen = new WorldGen(seed, opts); this.genVersion = this.gen.v; this.nearReady = 0;
+    for (const w of this.pool) w.postMessage({ type: 'init', seed, opts });
     this.pcx = 1e9; this.floraVersion++; this.shadowVersion++;
   }
 
@@ -79,6 +80,7 @@ export class World {
     if (!c || !c.blocks) return false;
     const i = (y << 8) | ((z & 15) << 4) | (x & 15), old = c.blocks[i];
     if (old === id || old === B.WAYSTONE) return false;
+    if (this.guard && !this.guard(x, y, z, id, old)) return false;
     c.blocks[i] = id;
     let e = this.edits.get(c.key);
     if (!e) this.edits.set(c.key, e = new Map());
@@ -92,6 +94,16 @@ export class World {
     }
     if (this.onEdit) this.onEdit(x, y, z, id, old);
     return true;
+  }
+  /** Was this cell changed by the player (or the story)? */
+  edited(x, y, z) { const m = this.edits.get(ckey(x >> 4, z >> 4)); return !!m && m.has((y << 8) | ((z & 15) << 4) | (x & 15)); }
+  /** Put the generated blocks back inside a box and forget the edits there. */
+  revertBox(x0, y0, z0, x1, y1, z1) {
+    const bl = new Uint8Array(CVOL), bi = new Uint8Array(CAREA);
+    for (let cx = x0 >> 4; cx <= x1 >> 4; cx++) for (let cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+      const m = this.edits.get(ckey(cx, cz)); if (!m) continue; this.gen.genChunk(cx, cz, bl, bi);
+      for (const i of [...m.keys()]) { const x = cx * 16 + (i & 15), z = cz * 16 + ((i >> 4) & 15), y = i >> 8; if (x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1) continue; this.set(x, y, z, bl[i]); m.delete(i); }
+    }
   }
   touch(cx, cz, urgent) {
     const c = this.chunks.get(ckey(cx, cz));

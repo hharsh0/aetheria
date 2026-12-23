@@ -195,7 +195,10 @@ export function meshChunk(cx, cz, top, transfer) {
         }
       } else if (id === B.MAGMA) { if (!region[i + RA] && hash3(X, y, Z, 5) < 0.07) em.push(EMIT_MAGMA, X + 0.5, y + 1, Z + 0.5); }
       else if (id === B.BRAZIER) { if (!OPAQUE[region[i + RA]]) em.push(EMIT_FIRE, X + 0.5, y + 1, Z + 0.5); }
-      else if (id === B.GEYSER) em.push(EMIT_GEYSER, X + 0.5, y + 1, Z + 0.5);
+      else if (id === B.GEYSER) { // a wide vent puffs once from its middle, not once per block
+        const g = (o) => region[i + o] === B.GEYSER, nx = g(1) || g(-1), nz = g(RW) || g(-RW);
+        if (!nx || !nz || (g(1) && g(-1) && g(RW) && g(-RW)) || (g(1) && g(RW) && !g(-1) && !g(-RW) && !g(2 + RW))) em.push(EMIT_GEYSER, X + 0.5, y + 1, Z + 0.5);
+      }
     } else if (k === K_PLANT) {
       const v = hash3(X, y, Z, 3);
       plant(PLANT[id], TEX[id * 3], X + 0.5, y, Z + 0.5, i, v);

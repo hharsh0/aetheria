@@ -23,6 +23,23 @@ export class Post {
     this.mRays = m(`uniform sampler2D t; uniform vec2 sun; uniform float len; float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       void main(){ vec2 s = (sun - vUv) * len / 14.0; vec2 p = vUv + s * ign(gl_FragCoord.xy); vec3 c = vec3(0.0); float w = 1.0, sw = 0.0; for (int i = 0; i < 14; i++) { c += texture2D(t, p).rgb * w; sw += w; w *= 0.93; p += s; } gl_FragColor = vec4(c / sw, 1.0); }`, { t: t(), sun: v2(), len: { value: 0.9 } });
     this.mComp = m(`uniform sampler2D t, tB, tR, tNoise; uniform float bloom, rays, expo, sat, vig, warp, under, uTime, flash, dim; uniform vec3 tint, rayCol, warpCol; uniform float asp;
+      uniform sampler2D tD; uniform mat4 inv; uniform vec3 uCam; uniform vec4 uIsle[7]; uniform vec4 uPocket, uFade;
+      // Colour drained from unhealed islands, resolved per pixel from depth so every material fades together.
+      vec3 fade(vec3 c, vec2 uv, float keep) {
+        float z = texture2D(tD, uv).r, life, glow = 0.0, inside = 1.0;
+        vec4 h = inv * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); vec3 p = h.xyz / h.w;
+        if (z >= 0.99999) { life = uFade.w; inside = smoothstep(0.0, 260.0, uFade.z); }
+        else {
+          float w = 0.0, s = 0.0;
+          for (int i = 0; i < 7; i++) { float d = distance(p.xz, uIsle[i].xy), f = uIsle[i].w, k = exp(-d / uIsle[i].z * 6.0); w += k; s += k * (1.0 - smoothstep(f - 10.0, f, d)); if (f > 0.5 && f < 900.0) { float q = (d - f + 5.0) / 5.0; glow += exp(-q * q) * (1.0 - f / 900.0); } }
+          life = s / max(w, 1e-9);
+          float dp = distance(p.xz, vec2(11.0, 79.0)); if (uPocket.z > 0.0) life = max(life, 1.0 - smoothstep(uPocket.z - 6.0, uPocket.z, dp));
+          float df = distance(p.xz, uFade.xy); inside = 1.0 - smoothstep(uFade.z - 14.0, uFade.z, df);
+        }
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), g = (1.0 - life) * inside * (1.0 - keep);
+        vec3 ash = mix(vec3(l), c, 0.13) * vec3(0.86, 0.92, 1.05) * 0.86;
+        return mix(c, ash, g) + vec3(1.0, 0.72, 0.34) * glow * (0.35 + l * 1.6);
+      }
       vec3 aces(vec3 v){ v = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * v; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081; v = a / b; return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * v, 0.0, 1.0); }
       void main(){
         vec2 uv = vUv, q = uv - 0.5; float r2 = dot(q, q);
@@ -31,6 +48,7 @@ export class Post {
         vec3 c = texture2D(t, uv).rgb;
         if (warp > 0.001) { vec2 d = q * warp * 0.05; c.r = texture2D(t, uv + d).r; c.b = texture2D(t, uv - d).b; }
         c += texture2D(tB, uv).rgb * bloom + texture2D(tR, uv).rgb * rayCol * rays;
+        if (uFade.z > 0.0) c = fade(c, uv, 1.0 - clamp(texture2D(t, uv).a, 0.0, 1.0)); // opaque things write alpha below 1 to hold on to their colour
         c += warpCol * smoothstep(0.55, 1.0, warp) * 1.4;
         c = max(c, 0.0) * expo * tint * 1.55;
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, sat), 0.0);
@@ -38,7 +56,7 @@ export class Post {
         c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
         gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
-      }`, { t: t(), tB: t(), tR: t(), tNoise: U.tNoise, bloom: { value: 0.5 }, rays: { value: 0.5 }, expo: { value: 1 }, sat: { value: 1 }, vig: { value: 0.55 }, warp: { value: 0 }, under: U.uUnder, uTime: U.uTime, flash: U.uFlash, dim: { value: 0 }, tint: U.uTint, rayCol: { value: new THREE.Vector3(1, 1, 1) }, warpCol: { value: new THREE.Vector3(0.7, 0.5, 1.2) }, asp: { value: 1 } });
+      }`, { t: t(), tB: t(), tR: t(), tNoise: U.tNoise, bloom: { value: 0.5 }, rays: { value: 0.5 }, expo: { value: 1 }, sat: { value: 1 }, vig: { value: 0.55 }, warp: { value: 0 }, under: U.uUnder, uTime: U.uTime, flash: U.uFlash, dim: { value: 0 }, tint: U.uTint, rayCol: { value: new THREE.Vector3(1, 1, 1) }, warpCol: { value: new THREE.Vector3(0.7, 0.5, 1.2) }, asp: { value: 1 }, tD: t(), inv: { value: new THREE.Matrix4() }, uCam: U.uCam, uIsle: U.uIsle, uPocket: U.uPocket, uFade: U.uFade });
     this.mFxaa = m(`uniform sampler2D t; uniform vec2 px; void main(){
         vec4 M = texture2D(t, vUv); float n = texture2D(t, vUv + vec2(0., px.y)).a, s = texture2D(t, vUv - vec2(0., px.y)).a, e = texture2D(t, vUv + vec2(px.x, 0.)).a, w = texture2D(t, vUv - vec2(px.x, 0.)).a;
         float mn = min(M.a, min(min(n, s), min(e, w))), mx = max(M.a, max(max(n, s), max(e, w))), rg = mx - mn;
@@ -85,6 +103,7 @@ export class Post {
       u.t.value = this.rays.texture; u.len.value = 0.14; this.pass(this.mRays, this.mask); // second pass removes banding
       c.tR.value = this.mask.texture; c.rays.value = k * 1.1;
     } else { c.tR.value = this.black; c.rays.value = 0; }
+    if (U.uFade.value.z > 0) { c.tD.value = this.main.depthTexture; c.inv.value.copy(camera.projectionMatrixInverse).premultiply(camera.matrixWorld); } else c.tD.value = this.black;
     c.t.value = this.main.texture; c.expo.value = ph.get('exposure'); c.sat.value = ph.get('sat'); c.warp.value = extra.warp; c.dim.value = extra.dim;
     this.pass(this.mComp, this.ldr);
     const f = this.mFxaa.uniforms; f.t.value = this.ldr.texture; f.px.value.set(1 / this.w, 1 / this.h);

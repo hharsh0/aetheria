@@ -53,6 +53,16 @@ export class Audio {
   bounce(v) { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(180, t, .4, .34, 'triangle', this.sfx, 420 + v * 14); this.tone(360, t, .45, .16, 'sine', this.sfx, 1000 + v * 20).connect(this.rev); }
   bell(d) { if (!this.ctx) return; const S = SCALES[this.phase], n = S.s.length; this.bellAt(S.root + 24 + S.s[((d % n) + n) % n] + 12 * (Math.floor(d / n) % 2), this.ctx.currentTime, .3, 2.2); }
   chord(iv) { if (!this.ctx) return; const t = this.ctx.currentTime, r = SCALES[this.phase].root; iv.forEach((k, i) => { this.bellAt(r + 12 + k, t + i * .13, .26, 5); this.tone(hz(r + k), t + i * .1, 5.5, .07, 'triangle', this.music, 0, .9).connect(this.rev); }); this.tone(hz(r - 12), t, 5, .22, 'sine', this.music, 0, .3); }
+  feather() { if (!this.ctx) return; const t = this.ctx.currentTime, r = SCALES[this.phase].root + 24; [0, 4, 7, 12, 16].forEach((k, i) => this.bellAt(r + k, t + i * .07, .16, 2.2)); this.hit(t, .5, .12, 'highpass', 3500, .5, 7000, this.sfx, .1); }
+  flap() { if (!this.ctx) return; const t = this.ctx.currentTime; this.hit(t, .26, .3, 'bandpass', 700, .9, 1700, this.sfx, .03); this.bellAt(SCALES[this.phase].root + 31, t, .07, 1); }
+  gear() { if (!this.ctx) return; const t = this.ctx.currentTime; for (let i = 0; i < 5; i++) this.hit(t + i * .09, .05, .22, 'bandpass', 520 + i * 60, 3); this.tone(72, t, .7, .3, 'triangle', this.sfx, 96, .05); this.bellAt(SCALES[this.phase].root + 12, t + .5, .14, 3); }
+  fall() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(420, t, 5.5, .16, 'sine', this.rev, 58, .4); this.hit(t, 5, .3, 'lowpass', 1800, .7, 90, this.sfx, .6); this.tone(55, t + .4, 6, .3, 'sine', this.sfx, 41, 1.2); }
+  /** Each healed island adds one instrument for good. Keys are island indices. */
+  layer(i, t, len, S, p, v) {
+    const n = S.s.length;
+    if (i === 1) for (let k = 0; k < 16; k++) { if (Math.random() < .22) continue; const d = [0, 2, 4, 1, 3, 5, 4, 2][k % 8] + (k > 7 ? 1 : 0), m = S.root + 12 + S.s[d % n] + 12 * (d / n | 0), q = t + k * len / 16 + Math.random() * .02; this.tone(hz(m), q, 1.5, .085 * v, 'triangle', this.music, 0, .003).connect(this.rev); this.tone(hz(m) * 2, q, .35, .03 * v, 'sine', this.music, 0, .002); } // koto
+    if (i === 0) for (let k = 0; k < 2; k++) { const m = S.root - 12 + p[0] + (k ? 7 : 0), q = t + k * len / 2, c = this.ctx, f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.connect(this.music); f.connect(this.rev); for (const e of [.997, 1.003]) this.tone(hz(m) * e, q, len / 2 + .6, .07 * v, 'sawtooth', f, 0, .9); } // low strings
+  }
   warp(v = 1) { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(120, t, 1.5, .26 * v, 'sawtooth', this.rev, 1400, .5); this.tone(180, t, 1.5, .2 * v, 'sine', this.sfx, 2100, .6); this.hit(t, 1.6, .35 * v, 'bandpass', 300, 2.4, 4200, this.sfx, .8); for (let i = 0; i < 5; i++) this.bellAt(SCALES[this.phase].root + 24 + [0, 4, 7, 12, 16][i], t + .9 + i * .07, .14 * v, 2.5); }
   grow() { if (!this.ctx) return; const t = this.ctx.currentTime; for (let i = 0; i < 6; i++) { this.tone(260 + i * 80, t + i * .045, .16, .12, 'triangle'); this.hit(t + i * .045, .14, .16, 'bandpass', 1500 + i * 420, .8); } this.bell(3); }
   cast() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(720, t, .4, .22, 'sawtooth', this.rev, 130); this.tone(980, t, .3, .2, 'sine', this.sfx, 220); this.hit(t, .35, .3, 'bandpass', 2400, 1, 420); }
@@ -66,15 +76,17 @@ export class Audio {
   bird(t) { const b = 2300 + Math.random() * 1700, n = 2 + Math.random() * 5 | 0, v = .022 + Math.random() * .025, k = Math.random(); for (let i = 0; i < n; i++) { const f = b * (1 + (k < .5 ? i * .05 : -i * .04)), q = t + i * (.09 + k * .07); this.tone(f, q, .08 + k * .05, v, 'sine', this.rev, f * (Math.random() < .5 ? 1.28 : .8), .012); } }
 
   // ---- per-frame mixing + look-ahead scheduler ----
+  /** s.life 0..1: how healed the player's surroundings are. s.layers: healed islands, or null in Creative. */
   update(dt, s) {
     const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime, B = this.beds, set = (p, v, k = .35) => p.setTargetAtTime(v, t, k);
-    set(B.wind.v.gain, (.03 + .11 * s.wind + Math.max(0, s.alt - 70) * .0016) * (s.under ? .1 : 1) * (.35 + .65 * s.sky)); set(B.wind.b.frequency, 300 + 240 * s.wind + 130 * Math.sin(t * .31) + s.alt * 1.6);
+    const L = s.life, soft = .25 + .75 * L;
+    set(B.wind.v.gain, (.35 + .65 * L) * (.03 + .11 * s.wind + Math.max(0, s.alt - 70) * .0016) * (s.under ? .1 : 1) * (.35 + .65 * s.sky)); set(B.wind.b.frequency, 300 + 240 * s.wind + 130 * Math.sin(t * .31) + s.alt * 1.6);
     set(B.rush.v.gain, Math.min(.42, Math.max(0, s.speed - 11) * .016), .15); set(B.rush.b.frequency, 500 + s.speed * 28, .15);
     set(B.rain.v.gain, s.rain * .13 * (.25 + .75 * s.sky)); set(B.rainLow.v.gain, s.rain * .16); set(B.fall.v.gain, s.under ? 0 : .5 / (1 + (s.fall / 9) ** 1.7)); set(B.fall.b.frequency, 1500 - Math.min(900, s.fall * 14)); set(B.under.v.gain, s.under ? .5 : 0, .1); set(this.muffle.frequency, s.under ? 420 : 20000, .09);
     this.phase = s.phase; const S = SCALES[s.phase];
-    if (t > this.next - .3) { const p = S.pad[this.chordI++ % S.pad.length], len = 9.5; for (const k of p) this.pad(S.root + k - (k > 9 ? 0 : 0), this.next, len + 3.5, S.cut); this.tone(hz(S.root - 12 + (p[0] % 12)), this.next, len + 2, .1, 'sine', this.music, 0, 2.5); this.next += len; }
-    if (t > this.nextBell) { if (Math.random() < S.bell) { const n = S.s.length, d = Math.random() * n * 2 | 0; this.bellAt(S.root + 12 + S.s[d % n] + 12 * (d / n | 0), t + .05, .075 + Math.random() * .05, S.dec); if (Math.random() < .35) this.bellAt(S.root + 12 + S.s[(d + 2) % n] + 12, t + .05 + .28, .05, S.dec); } this.nextBell = t + .55 + Math.random() * 1.5; }
-    this.birdT -= dt; if (this.birdT < 0) { this.birdT = 1.6 + Math.random() * 5; if ((s.phase === 0 || (s.phase === 1 && Math.random() < .5)) && !s.under) this.bird(t + .02); }
+    if (t > this.next - .3) { const p = S.pad[this.chordI++ % S.pad.length], len = 9.5; const grey = s.layers && L < .4; for (const k of grey ? [p[0]] : p) this.pad(S.root + k, this.next, len + 3.5, S.cut * (grey ? .55 : 1)); if (s.layers) for (const i of s.layers) this.layer(i, this.next, len, S, p, soft); this.tone(hz(S.root - 12 + (p[0] % 12)), this.next, len + 2, .1, 'sine', this.music, 0, 2.5); this.next += len; }
+    if (t > this.nextBell) { if (Math.random() < S.bell * (s.layers ? L * L : 1)) { const n = S.s.length, d = Math.random() * n * 2 | 0; this.bellAt(S.root + 12 + S.s[d % n] + 12 * (d / n | 0), t + .05, .075 + Math.random() * .05, S.dec); if (Math.random() < .35) this.bellAt(S.root + 12 + S.s[(d + 2) % n] + 12, t + .05 + .28, .05, S.dec); } this.nextBell = t + .55 + Math.random() * 1.5; }
+    this.birdT -= dt; if (this.birdT < 0) { this.birdT = 1.6 + Math.random() * 5; if ((s.phase === 0 || (s.phase === 1 && Math.random() < .5)) && !s.under && Math.random() < L) this.bird(t + .02); }
   }
   pad(m, t, len, cut) { const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut * .5, t); f.frequency.linearRampToValueAtTime(cut, t + len * .45); f.frequency.linearRampToValueAtTime(cut * .4, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + 3.2); g.gain.setValueAtTime(.05, t + len - 4); g.gain.linearRampToValueAtTime(0, t + len); f.connect(g); g.connect(this.music); g.connect(this.rev); for (const [ty, d] of [['sawtooth', -6], ['sawtooth', 7], ['triangle', 0]]) { const o = c.createOscillator(); o.type = ty; o.frequency.value = hz(m); o.detune.value = d; o.connect(f); o.start(t); o.stop(t + len + .1); } }
 }

@@ -8,7 +8,7 @@ let gen = null, cells = null;
 self.onmessage = (e) => {
   const m = e.data, t = [];
   switch (m.type) {
-    case 'init': gen = new WorldGen(m.seed); return;
+    case 'init': gen = new WorldGen(m.seed, m.opts); return;
     case 'gen': {
       const blocks = new Uint8Array(CVOL), biomes = new Uint8Array(CAREA);
       gen.genChunk(m.cx, m.cz, blocks, biomes);

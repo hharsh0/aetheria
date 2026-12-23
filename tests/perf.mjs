@@ -1,0 +1,10 @@
+import {open,playing,wait} from './lib.mjs';
+const {b,g,errs}=await open('',[1920,1080]); const ev=(f,...a)=>g.evaluate(f,...a);
+await ev(()=>{const A=AETHERIA;A.noLock=true;document.getElementById('free').click();A.phase.auto=false;const T=A.tick.bind(A);window.R={cpu:[],dt:[],calls:0,all:0,tris:0};let last=0;A.tick=(dt,now)=>{const t=performance.now();T(dt,now);R.cpu.push(performance.now()-t);if(last)R.dt.push(now-last);last=now;const e=A.engine;R.calls=Math.max(R.calls,e.calls);R.all=Math.max(R.all,e.callsAll);R.tris=Math.max(R.tris,e.tris)};window.rep=()=>{const q=(a,p)=>[...a].sort((x,y)=>x-y)[Math.floor(a.length*p)]||0;const e=A.engine,o={fps:(1000/(R.dt.reduce((a,b)=>a+b,0)/R.dt.length)).toFixed(1),p99:q(R.dt,.99).toFixed(1),long:R.dt.filter(d=>d>25).length+'/'+R.dt.length,cpu50:q(R.cpu,.5).toFixed(2),cpu99:q(R.cpu,.99).toFixed(1),calls:R.calls,all:R.all,ktris:R.tris/1000|0,scale:+e.scale.toFixed(2),geo:e.renderer.info.memory.geometries,tex:e.renderer.info.memory.textures,heap:(performance.memory.usedJSHeapSize/1e6)|0,ch:A.world.chunks.size};R.cpu.length=R.dt.length=0;R.calls=R.all=R.tris=0;return JSON.stringify(o)}});
+await playing(g);
+for(const q of (process.argv[2]||'Performance,Balanced,High,Ultra').split(',')){
+ await ev((q)=>{const A=AETHERIA,P=A.player;A.setQuality(q);P.fly=true;P.teleport(12.5,76,103.5);P.yaw=0;P.pitch=-.03;A.phase.set(0,.1)},q); await wait(2600); await ev(()=>rep()); await wait(1800); console.log(q.padEnd(12),'spawn  ',await ev(()=>rep()));
+ await ev(()=>{const A=AETHERIA;A.player.pitch=-.15;A.player.perk.fly=1;A.keys.KeyW=true;A.keys.ShiftLeft=true}); await wait(6500); await ev(()=>{AETHERIA.keys.KeyW=AETHERIA.keys.ShiftLeft=false}); console.log(''.padEnd(12),'fly 30m/s',await ev(()=>rep()));
+ await ev(()=>{const P=AETHERIA.player;P.teleport(60,105,-105);P.yaw=.6;P.pitch=-.35;AETHERIA.phase.set(4,.1)}); await wait(2500); await ev(()=>rep()); await wait(1300); console.log(''.padEnd(12),'frost  ',await ev(()=>rep()));
+}
+console.log([...new Set(errs)].join('\n')); await b.close();

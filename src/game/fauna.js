@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { LAYER } from '../shared/blocks.js';
 
-function voxelGeo(parts) { // parts: [x,y,z, w,h,d, colour, flapInner, flapOuter]
+export function voxelGeo(parts) { // parts: [x,y,z, w,h,d, colour, flapInner, flapOuter]
   const P = [], N = [], C = [], F = [], I = [], uv = [], c = new THREE.Color(), b = new THREE.BoxGeometry(1, 1, 1), bp = b.attributes.position, bn = b.attributes.normal; let o = 0;
   for (const [x, y, z, w, h, d, col, f0 = 0, f1 = f0] of parts) {
     c.set(col);
@@ -12,7 +12,7 @@ function voxelGeo(parts) { // parts: [x,y,z, w,h,d, colour, flapInner, flapOuter
   const g = new THREE.BufferGeometry(), A = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
   A('position', P, 3); A('normal', N, 3); A('color', C, 3); A('uv', uv, 2); A('aFlap', F, 1); g.setIndex(I); return g;
 }
-function inst(scene, g, m, n, info) { const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set(info(i), i * 4); g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(a, 4)); const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.matrixAutoUpdate = false; scene.add(o); return o; }
+export function inst(scene, g, m, n, info) { const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set(info(i), i * 4); g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(a, 4)); const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.matrixAutoUpdate = false; scene.add(o); return o; }
 
 const FL = 3, PER = 14, NB = FL * PER;
 
@@ -28,7 +28,7 @@ export class Fauna {
     this.p = new Float32Array(NB * 3); this.v = new Float32Array(NB * 3); this.homes = []; for (let f = 0; f < FL; f++) this.homes.push(new THREE.Vector3(0, 96, 0));
     for (let i = 0; i < NB; i++) { this.p[i * 3] = Math.random() * 40 - 20; this.p[i * 3 + 1] = 95 + Math.random() * 10; this.p[i * 3 + 2] = Math.random() * 40 + 30; this.v[i * 3] = 6; this.v[i * 3 + 2] = Math.random() * 4 - 2; }
     this.m = new THREE.Matrix4(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.q = new THREE.Quaternion(); this.a = new THREE.Vector3(); this.s = new THREE.Vector3(1, 1, 1);
-    this.astrolabe(scene, mats); this.gen = gen; this.alarm = 0;
+    this.scene = scene; this.mats = mats; this.astro = null; this.astrolabe(scene, mats); this.gen = gen; this.alarm = 0;
   }
   astrolabe(scene, mats) { // Central Astrolabe: nested gilded voxel rings around a star core
     this.rings = []; const cube = () => { const g = new THREE.BoxGeometry(1, 1, 1); g.setAttribute('aFlap', new THREE.BufferAttribute(new Float32Array(24), 1)); return g; };
@@ -38,6 +38,14 @@ export class Fauna {
       for (let i = 0; i < n + extra; i++) { const a = i < n ? i / n * Math.PI * 2 * arc : (i - n) / extra * Math.PI * 2, k = i < n ? (i % 8 === 0 ? 1.6 : 1) : 2.0; e.set(0, 0, a); q.setFromEuler(e); m.compose(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0), q, z.set(s * k, s * k, s * (i < n ? .9 : 1.6))); o.setMatrixAt(i, m); o.setColorAt(i, new THREE.Color(...(i < n ? [1.15, 1.05, .9] : [.35, 1.2, 1.35]))); }
       o.instanceMatrix.setUsage(THREE.StaticDrawUsage); o.position.set(.5, 83, .5); o.frustumCulled = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r + 2); this.rings.push(o);
     }
+  }
+  show(birds, mantas, jelly) { this.birds.visible = birds; this.mantas.visible = mantas; this.jelly.visible = jelly; }
+  /** Astrolabe at rest: three rings facing south, each with one bright star. astro holds quarter turns from the top. */
+  still(dt) {
+    if (!this.stars) { const g = new THREE.BoxGeometry(1, 1, 1); g.setAttribute('aFlap', new THREE.BufferAttribute(new Float32Array(24), 1)); this.stars = inst(this.scene, g, this.mats.vox(0, 0, false, true), 3, () => [-1, 1, .9, 0]); for (let i = 0; i < 3; i++) this.stars.setColorAt(i, new THREE.Color(1.5, .8, .12)); this.ang = this.astro.map((v) => v * Math.PI / 2); }
+    const R = [9.5, 7.4, 5.4];
+    for (let i = 0; i < 3; i++) { const want = this.astro[i] * Math.PI / 2; let d = (want - this.ang[i]) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; this.ang[i] += d * Math.min(1, dt * 5); const a = Math.PI / 2 - this.ang[i], o = this.rings[i]; o.rotation.set(0, 0, a); o.updateMatrix(); o.updateMatrixWorld(true); const ok = this.astro[i] === 0 && Math.abs(d) < .05; this.m.compose(this.a.set(.5 + Math.cos(a) * R[i], 83 + Math.sin(a) * R[i], .9), this.q.setFromEuler(this.e.set(0, 0, a + .785)), this.s.setScalar(ok ? 2.3 : 1.7)); this.m.toArray(this.stars.instanceMatrix.array, i * 16); }
+    this.stars.instanceMatrix.needsUpdate = true; this.stars.visible = true;
   }
   update(dt, t, px, py, pz) {
     dt = Math.min(dt, .05); const p = this.p, v = this.v; this.alarm = Math.max(0, this.alarm - dt);
@@ -55,6 +63,7 @@ export class Fauna {
     this.mantas.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < 12; i++) { const a = i * 2.4, R = 60 + i * 13, pu = Math.sin(t * 1.6 + i * 1.8); this.e.set(Math.sin(t * .3 + i) * .12, t * .05 + i, Math.cos(t * .27 + i) * .12); this.m.compose(this.a.set(Math.cos(a + t * .004) * R + 8, 27 + (i % 4) * 7 + Math.sin(t * .25 + i * 1.3) * 5, Math.sin(a + t * .004) * R + 30), this.q.setFromEuler(this.e), this.s.set(1 + pu * .09, 1 - pu * .1, 1 + pu * .09).multiplyScalar(.8 + (i % 3) * .3)); this.m.toArray(this.jelly.instanceMatrix.array, i * 16); }
     this.jelly.instanceMatrix.needsUpdate = true;
+    if (this.astro) { this.still(dt); return; } if (this.stars) this.stars.visible = false;
     const r = this.rings; r[0].rotation.set(.35, t * .10, .2); r[1].rotation.set(1.2 + t * .07, .3, t * .12); r[2].rotation.set(t * .16, t * .1, .9); for (const o of r) { o.updateMatrix(); o.updateMatrixWorld(true); }
   }
 }

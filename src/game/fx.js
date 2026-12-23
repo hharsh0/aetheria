@@ -12,7 +12,7 @@ export class FX {
     this.scene = scene; this.world = world; this.time = 0;
     this.initAmbient(); this.initRain(); this.initPuffs(); this.initBurst(4096); this.initDebris(mats, 520); this.initShock(); this.initLightning(); this.initTrail();
     this.lights = [0, 1, 2, 3].map(() => ({ life: 0, max: 1, r: 1, cr: 0, cg: 0, cb: 0, x: 0, y: 0, z: 0 })); this.ripple = { t: 9, max: 1 };
-    this.emitTimer = 0; this.fallNear = 0; this.density = 1;
+    this.emitTimer = 0; this.fallNear = 0; this.density = 1; this.life = 1;
   }
 
   // ---- ambient volume: every particle is a pure function of time, wrapped around the camera ----
@@ -186,7 +186,7 @@ export class FX {
 
   update(dt, ph, player, sky) {
     this.time = U.uTime.value;
-    this.ambW.value.set(ph.get('petals'), ph.get('pollen'), ph.get('thermals'), ph.get('fireflies')); this.ambW2.value = ph.get('embers'); this.ambSky.value += (Math.min(1, sky * 1.4) - this.ambSky.value) * Math.min(1, dt * 2);
+    const l = this.life; this.ambW.value.set(ph.get('petals') * l, ph.get('pollen') * l, ph.get('thermals') * l, ph.get('fireflies') * l); this.ambW2.value = ph.get('embers') * l; this.ambSky.value += (Math.min(1, sky * 1.4) - this.ambSky.value) * Math.min(1, dt * 2);
     this.amb.geometry.instanceCount = this.ambN * Math.min(1, this.density * 0.8); this.uRain.value = ph.get('rain') * (0.1 + 0.9 * sky) * (player.under ? 0 : 1); this.rain.visible = this.uRain.value > 0.02; this.rain.geometry.instanceCount = this.rainN * Math.min(1, this.density);
     this.emitters(dt, player.pos.x, player.pos.y, player.pos.z, ph); this.stepDebris(dt, ph.get('gravity'));
     if (this.bHi >= 0) { for (const a of [this.bP, this.bV, this.bC, this.bK]) { const r = a.updateRanges[0]; r.start = this.bLo * 4; r.count = (this.bHi - this.bLo + 1) * 4; a.needsUpdate = true; } this.bLo = this.bN; this.bHi = -1; }

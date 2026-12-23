@@ -24,7 +24,8 @@ export class Tools {
     this.stampOut = { set: (x, y, z, id) => { if (!this.hitsPlayer(x, y, z, id)) G.world.set(x, y, z, id); }, soft: (x, y, z, id) => { const b = G.world.get(x, y, z); if ((b === 0 || KIND[b] === K_PLANT) && !this.hitsPlayer(x, y, z, id)) G.world.set(x, y, z, id); } };
   }
   hitsPlayer(x, y, z, id) { return SOLID[id] && this.G.player.intersects(x, y, z); }
-  setMode(m) { this.mode = (m + 6) % 6; this.a = null; this.prog = 0; this.crack.visible = false; this.G.ui.mode(this.mode); }
+  cycle(d) { let m = this.mode; for (let i = 0; i < 6; i++) { m = (m + d + 6) % 6; if (this.G.hasTool(m)) break; } if (m === this.mode) this.G.ui.note('You will find more tools as islands heal'); else this.setMode(m); }
+  setMode(m) { if (!this.G.hasTool(m)) { this.G.ui.note('This tool is still asleep'); return; } this.mode = m; this.a = null; this.prog = 0; this.crack.visible = false; this.G.ui.mode(this.mode); }
   bracket(d) { if (this.mode === 2) { this.stamp = (this.stamp + d + STAMPS.length) % STAMPS.length; this.G.ui.note(STAMPS[this.stamp]); } else { this.radius = Math.max(1, Math.min(this.G.brushMax, this.radius + d)); this.G.ui.note('Brush radius ' + this.radius); } }
 
   breakBlock(x, y, z, force = 3) {
@@ -49,7 +50,7 @@ export class Tools {
   update(dt, inp) {
     const G = this.G, P = G.player, W = G.world, m = this.mode; this.cd = Math.max(0, this.cd - dt);
     const reach = m === 0 ? P.perk.reach : 140;
-    raycast(W, P.eye, P.dir, reach, this.hit);
+    raycast(W, P.eye, P.aim, reach, this.hit);
     const h = this.hit; this.target = h.hit;
     this.box.visible = h.hit && (m === 0 || m === 2 || m === 3) && !G.photo; if (h.hit) { this.box.position.set(h.x + .5, h.y + .5, h.z + .5); }
     this.ball.visible = m === 1 && h.hit && !G.photo; if (this.ball.visible) { this.ball.position.set(h.x + .5, h.y + .5, h.z + .5); this.ball.scale.set(this.radius + .5, this.radius * .8 + .5, this.radius + .5); }
@@ -98,7 +99,7 @@ export class Tools {
     G.audio.block(BLOCKS[id || h.id].s, !!id, .8); G.player.shake = Math.max(G.player.shake, .05);
   }
   plant(h) {
-    const G = this.G, s = G.stampScale, seed = (Math.random() * 1e9) | 0, x = h.x + (h.ny ? 0 : h.nx), y = h.y + (h.ny >= 0 && KIND[h.id] !== K_PLANT ? 1 : 0), z = h.z + (h.ny ? 0 : h.nz), o = this.stampOut, ax = Math.abs(G.player.dir.x) > Math.abs(G.player.dir.z) ? 1 : 0;
+    const G = this.G, s = G.stampScale, seed = (Math.random() * 1e9) | 0, x = h.x + (h.ny ? 0 : h.nx), y = h.y + (h.ny >= 0 && KIND[h.id] !== K_PLANT ? 1 : 0), z = h.z + (h.ny ? 0 : h.nz), o = this.stampOut, ax = Math.abs(G.player.aim.x) > Math.abs(G.player.aim.z) ? 1 : 0;
     [() => Bd.sakuraTree(o, x, y, z, seed, .62 * s), () => Bd.pineTree(o, x, y, z, seed, s), () => Bd.oakTree(o, x, y, z, seed, .8 * s), () => Bd.crystalCluster(o, x, y, z, seed, .75 * s), () => Bd.mossyArch(o, x, y, z, seed, ax, Math.round(5 * s), Math.round(9 * s)), () => Bd.giantMushroom(o, x, y, z, seed, .95 * s), () => Bd.torii(o, x, y, z, ax, Math.round(4 * s), Math.round(8 * s)), () => Bd.ruinedTower(o, x, y, z, seed % 1000, Math.round(5 * s), Math.round(19 * s))][this.stamp]();
     G.fx.startRipple(x, y, z, .9, 1.6, .7, 16); G.fx.burst(x + .5, y + 1, z + .5, 40, 6, 1.2, .8, 1.6, .8, .07, 3, 1, 1); G.audio.grow();
   }
@@ -120,7 +121,7 @@ export class Tools {
   }
 
   // ---- projectiles, fuses, explosions ----
-  cast() { const P = this.G.player, d = P.dir; if (this.orbs.length > 5) this.orbs.shift(); this.orbs.push({ x: P.eye.x + d.x, y: P.eye.y + d.y - .2, z: P.eye.z + d.z, vx: d.x * 44 + P.vel.x * .4, vy: d.y * 44 + 3, vz: d.z * 44 + P.vel.z * .4, t: 0 }); this.G.audio.cast(); P.shake = Math.max(P.shake, .08); }
+  cast() { const P = this.G.player, d = P.aim; if (this.orbs.length > 5) this.orbs.shift(); this.orbs.push({ x: P.eye.x + d.x, y: P.eye.y + d.y - .2, z: P.eye.z + d.z, vx: d.x * 44 + P.vel.x * .4, vy: d.y * 44 + 3, vz: d.z * 44 + P.vel.z * .4, t: 0 }); this.G.audio.cast(); P.shake = Math.max(P.shake, .08); }
   ignite(x, y, z, t = .16) { for (const f of this.fuse) if (f.x === x && f.y === y && f.z === z) return; this.fuse.push({ x, y, z, t }); this.G.audio.fizz(); }
   explode(x, y, z, r) {
     const G = this.G, W = G.world, C = Math.ceil(r); let shards = 0;

@@ -1,0 +1,4 @@
+import {open,wait} from './lib.mjs';
+const {b,g,errs}=await open(process.argv[3]||''); await g.evaluate(()=>{const A=AETHERIA;A.noLock=true;A.begin();A.phase.auto=false;A.ui.hud(false);A.engine.dynamic=false;A.engine.scale=1;A.engine.maxScale=1;A.engine.resize()}); await wait(1500);
+for(const i of (process.argv[2]||'0').split(',')){await g.evaluate((i)=>AETHERIA.phase.set(+i,.05),i); await wait(900); await g.screenshot({path:`out/hero${i}.jpg`,type:'jpeg',quality:88});}
+console.log(await g.evaluate(()=>{const w=AETHERIA.world,e=AETHERIA.engine;let o=0,wa=0,l=0;for(const c of w.chunks.values()){o+=!!c.opaque;wa+=!!c.water}for(const t of w.lods.values())l+=t.mesh&&t.mesh.visible?1:0;return JSON.stringify({calls:e.calls,o,wa,l,flora:e.fg.instanceCount,ms:e.ms})})); console.log([...new Set(errs)].join('\n')); await b.close();
